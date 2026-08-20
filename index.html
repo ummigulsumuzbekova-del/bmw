@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>BLUR: BARCELONA COASTAL GP - 3D BMW Combat Racing</title>
+    <link rel="stylesheet" href="style.css">
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;800;900&family=Rajdhani:wght@500;700&display=swap" rel="stylesheet">
+    <!-- Three.js and Postprocessing Libraries -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+</head>
+<body>
+    <div id="game-container">
+        <!-- 3D WebGL Canvas -->
+        <canvas id="webgl-canvas"></canvas>
+
+        <!-- Speed & Nitro Warp FX Overlay -->
+        <div id="speed-lines" class="speed-lines"></div>
+        <div id="damage-vignette" class="damage-vignette"></div>
+
+        <!-- In-Game HUD -->
+        <div id="hud" class="hud hidden">
+            <!-- Top Bar: Position, Lap, Time & Track Info -->
+            <div class="hud-top">
+                <div class="hud-box position-box">
+                    <div class="hud-sublabel">O'RIN</div>
+                    <div class="position-value"><span id="hud-pos">1</span><span class="pos-total">/6</span></div>
+                </div>
+
+                <div class="hud-box lap-box">
+                    <div class="hud-sublabel">AYLANA</div>
+                    <div class="lap-value"><span id="hud-lap">1</span><span class="lap-total">/3</span></div>
+                </div>
+
+                <div class="hud-box time-box">
+                    <div class="hud-sublabel">VAQT</div>
+                    <div id="hud-time" class="time-value">00:00.00</div>
+                </div>
+
+                <div class="hud-box track-badge-box">
+                    <div class="hud-sublabel">KARTA</div>
+                    <div class="track-name-value">☀️ BARCELONA GP</div>
+                </div>
+            </div>
+
+            <!-- Target Lock-on Indicator (when targeted by Shunt) -->
+            <div id="missile-warning" class="missile-warning hidden">
+                <div class="warning-icon">⚠️</div>
+                <div class="warning-text">RAKETA HUJUMI! (SHUNT ALERT)</div>
+            </div>
+
+            <!-- Notification Messages (Combos, Pickups, Hits) -->
+            <div id="hud-feed" class="hud-feed"></div>
+
+            <!-- Minimap -->
+            <div class="minimap-container">
+                <canvas id="minimap-canvas" width="180" height="180"></canvas>
+            </div>
+
+            <!-- Blur Style Power-up 3 Slots -->
+            <div class="powerup-slots-container">
+                <div class="powerup-slots-header">QUROL SLOTLARI (1, 2, 3 / E TUGMASI)</div>
+                <div class="powerup-slots">
+                    <div class="slot-item" id="slot-0" onclick="if(window.game) game.usePowerup(0)">
+                        <div class="slot-key">1</div>
+                        <div class="slot-icon-box" id="slot-icon-0">
+                            <span class="empty-dot"></span>
+                        </div>
+                    </div>
+                    <div class="slot-item active" id="slot-1" onclick="if(window.game) game.usePowerup(1)">
+                        <div class="slot-key">2</div>
+                        <div class="slot-icon-box" id="slot-icon-1">
+                            <span class="empty-dot"></span>
+                        </div>
+                    </div>
+                    <div class="slot-item" id="slot-2" onclick="if(window.game) game.usePowerup(2)">
+                        <div class="slot-key">3</div>
+                        <div class="slot-icon-box" id="slot-icon-2">
+                            <span class="empty-dot"></span>
+                        </div>
+                    </div>
+                </div>
+                <div class="powerup-hint">ISHGA TUSHIRISH: <b>E / SPACE / 1-3</b></div>
+            </div>
+
+            <!-- Bottom Right: Speedometer & Health Gauge -->
+            <div class="hud-bottom-right">
+                <!-- Health Bar -->
+                <div class="health-container">
+                    <div class="gauge-label">AVTO HOLATI (HP)</div>
+                    <div class="health-bar-bg">
+                        <div id="health-bar-fill" class="health-bar-fill" style="width: 100%;"></div>
+                    </div>
+                </div>
+
+                <!-- Digital Speedometer -->
+                <div class="speedo-container">
+                    <div class="speedo-digital">
+                        <span id="speed-value">0</span>
+                        <span class="speed-unit">KM/H</span>
+                    </div>
+                    <div class="gear-display">
+                        UZATMA: <span id="gear-value">N</span>
+                    </div>
+                    <div class="nitro-bar-container">
+                        <div class="nitro-label">TURBO NITRO BOOST</div>
+                        <div class="nitro-bar-bg">
+                            <div id="nitro-bar-fill" class="nitro-bar-fill" style="width: 0%;"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Camera & Reset Toggle Hint -->
+            <div class="camera-hint">
+                <span>[C] Kamera</span> | <span>[R] Tiklash</span> | <span>[B] Orqaga qarash</span> | <span>[SPACE] Drift</span>
+            </div>
+
+            <!-- On-Screen Touch Controls (Optional for touch/mouse) -->
+            <div id="touch-controls" class="touch-controls">
+                <div class="touch-group touch-left">
+                    <button id="btn-left" class="touch-btn">◀</button>
+                    <button id="btn-right" class="touch-btn">▶</button>
+                </div>
+                <div class="touch-group touch-right">
+                    <button id="btn-drift" class="touch-btn btn-drift">DRIFT</button>
+                    <button id="btn-brake" class="touch-btn btn-brake">▼</button>
+                    <button id="btn-gas" class="touch-btn btn-gas">GAZ ▲</button>
+                    <button id="btn-fire" class="touch-btn btn-fire">⚡ OTISH</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Countdown Screen -->
+        <div id="countdown-overlay" class="countdown-overlay hidden">
+            <div id="countdown-text" class="countdown-text">3</div>
+        </div>
+
+        <!-- Main Menu / Car Selection Screen -->
+        <div id="main-menu" class="menu-overlay">
+            <div class="menu-content">
+                <div class="game-logo">
+                    <div class="logo-subtitle">ARCADE COMBAT RACING // 3D CLONE</div>
+                    <h1 class="logo-title">BLUR</h1>
+                    <div class="logo-subline">BARCELONA GP & BMW ///M EDITION</div>
+                </div>
+
+                <!-- Map Info Banner -->
+                <div class="track-select-card">
+                    <span class="track-badge">☀️ QUYOSHLI REAL KARTA</span>
+                    <span class="track-title">BARCELONA COASTAL GRAND PRIX (O'RTA YER DENGIZI SOXILI)</span>
+                </div>
+
+                <!-- Car Selector Showcase -->
+                <div class="garage-container">
+                    <h2 class="section-title">POYGA MASHINASINI TANLANG (BMW ///M SERIYASI)</h2>
+                    <div class="car-carousel">
+                        <button class="car-nav-btn prev-btn" id="car-prev-btn">◀</button>
+                        <div class="car-card" id="car-card">
+                            <div class="car-preview-badge" id="car-class">LEGEND RACER</div>
+                            <h3 class="car-name" id="car-name">BMW M3 GTR (E46)</h3>
+                            <div class="car-stats">
+                                <div class="stat-row">
+                                    <span>TEZLIK (TOP SPEED)</span>
+                                    <div class="stat-bar"><div class="stat-fill" id="stat-speed" style="width: 90%;"></div></div>
+                                </div>
+                                <div class="stat-row">
+                                    <span>TEZLANISH (ACCEL)</span>
+                                    <div class="stat-bar"><div class="stat-fill" id="stat-accel" style="width: 88%;"></div></div>
+                                </div>
+                                <div class="stat-row">
+                                    <span>BOSHQARUV (DRIFT)</span>
+                                    <div class="stat-bar"><div class="stat-fill" id="stat-handling" style="width: 85%;"></div></div>
+                                </div>
+                                <div class="stat-row">
+                                    <span>HIMOYA (ARMOR)</span>
+                                    <div class="stat-bar"><div class="stat-fill" id="stat-armor" style="width: 80%;"></div></div>
+                                </div>
+                            </div>
+                            
+                            <!-- Color Picker -->
+                            <div class="car-colors">
+                                <span>RANGNI TANLANG:</span>
+                                <div class="color-options" id="color-options">
+                                    <!-- Dynamic color swatches -->
+                                </div>
+                            </div>
+                        </div>
+                        <button class="car-nav-btn next-btn" id="car-next-btn">▶</button>
+                    </div>
+                </div>
+
+                <!-- Controls Guide -->
+                <div class="controls-guide">
+                    <div class="guide-item"><span class="key-badge">W / ↑</span> Tezlanish (Gaz)</div>
+                    <div class="guide-item"><span class="key-badge">S / ↓</span> Tormoz / Orqaga</div>
+                    <div class="guide-item"><span class="key-badge">A / D</span> Rul (Burilish)</div>
+                    <div class="guide-item"><span class="key-badge">SPACE</span> Drift / Qo'l tormozi</div>
+                    <div class="guide-item"><span class="key-badge">E / 1-3</span> Power-up Ishlatish</div>
+                    <div class="guide-item"><span class="key-badge">C</span> Kamera rejimi</div>
+                </div>
+
+                <!-- Powerups Showcase Info -->
+                <div class="powerups-info-bar">
+                    <div class="p-badge p-nitro" title="NITRO: Kuchli turbo tezlanish (+100 km/h)">🚀 NITRO</div>
+                    <div class="p-badge p-shunt" title="SHUNT: Oldingi dushmanga nishonga oluvchi raketa">🔴 SHUNT</div>
+                    <div class="p-badge p-shock" title="SHOCK: Yetakchi yo'liga 3 ta EMP zaryad qo'yish">⚡ SHOCK</div>
+                    <div class="p-badge p-mine" title="MINE: Orqaga portlovchi mina tashlash">💣 MINE</div>
+                    <div class="p-badge p-shield" title="SHIELD: Hujumlardan himoya qalqoni">🛡️ SHIELD</div>
+                    <div class="p-badge p-bolt" title="BOLT: To'g'ri chiziqli 3 ta plazma o'qi">🟡 BOLT</div>
+                    <div class="p-badge p-barge" title="BARGE: Yon-atrofdagi mashinalarni uloqtiruvchi to'lqin">🟣 BARGE</div>
+                    <div class="p-badge p-repair" title="REPAIR: Avtomobilni to'liq ta'mirlash (100% HP)">🔧 REPAIR</div>
+                </div>
+
+                <div class="menu-actions">
+                    <button id="start-race-btn" class="btn-primary">POYGANI BOSHLASH 🏎️💨</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Game Over / Victory Screen -->
+        <div id="game-over-screen" class="menu-overlay hidden">
+            <div class="menu-content results-content">
+                <h1 id="result-title" class="result-title">G'ALABA! 🏆</h1>
+                <div id="result-subtitle" class="result-subtitle">Siz 1-o'rinni egalladingiz!</div>
+
+                <div class="results-table-container">
+                    <table class="results-table" id="results-table">
+                        <thead>
+                            <tr>
+                                <th>O'rin</th>
+                                <th>Haydovchi</th>
+                                <th>Mashina</th>
+                                <th>Eng yaxshi aylana</th>
+                                <th>Umumiy vaqt</th>
+                            </tr>
+                        </thead>
+                        <tbody id="results-body">
+                            <!-- Populated dynamically -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="menu-actions">
+                    <button id="restart-btn" class="btn-primary">QAYTADAN O'YNASH 🔄</button>
+                    <button id="menu-btn" class="btn-secondary">ASOSIY MENYU 🏠</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Game Scripts -->
+    <script src="audio.js"></script>
+    <script src="powerups.js"></script>
+    <script src="car.js"></script>
+    <script src="track.js"></script>
+    <script src="ai.js"></script>
+    <script src="game.js"></script>
+</body>
+</html>
+
